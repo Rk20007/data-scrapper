@@ -317,7 +317,7 @@ def monitor_company_website(db: Session, company: Company, fetcher: Fetcher) -> 
 DISCOVERY_QUERIES = [
     "{c} industrial area manufacturing plant company",
     "{c} RIICO new factory",
-    "{c} Rajasthan warehouse logistics park",
+    "{c} warehouse logistics park",
     "{c} plant expansion investment crore",
 ]
 

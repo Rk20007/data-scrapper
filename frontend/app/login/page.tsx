@@ -27,7 +27,7 @@ export default function LoginPage() {
       <div className="card stack">
         <div>
           <h1>Lead Engine</h1>
-          <p className="sub">Bhiwadi · Khushkhera · Tapukara · Neemrana</p>
+          <p className="sub">Alwar · Tijara · Bhiwadi · Neemrana · Dharuhera · Manesar · Gurugram</p>
         </div>
         <form className="stack" onSubmit={submit}>
           <label className="field">

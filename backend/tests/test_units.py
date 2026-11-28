@@ -91,6 +91,11 @@ def test_roles_and_mailboxes():
     assert classify_role(None, "info@acme.in") == "generic"
     assert not is_outreach_mailbox("hr@acme.in") and not is_outreach_mailbox("careers@acme.in")
     assert is_outreach_mailbox("purchase@acme.in")
+    for bad in ("careersnoida", "serviceref", "customer_relations", "customerservice", "exports", "chat",
+                "feedback", "mediarelations", "corporate.communications", "nri.support", "retailleasing"):
+        assert not is_outreach_mailbox(f"{bad}@acme.in"), bad
+    for good in ("procurement", "projects", "purchase", "vendors", "corporate", "contact", "info", "anuj.sobti"):
+        assert is_outreach_mailbox(f"{good}@acme.in"), good
 
 
 def test_unsubscribe_token_roundtrip_and_tamper():

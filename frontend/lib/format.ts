@@ -44,4 +44,4 @@ export const LEAD_STATUSES = [
   "not_interested", "unsubscribed", "won", "lost", "disqualified",
 ] as const;
 export const PROJECT_TYPES = ["factory", "warehouse", "peb", "civil", "construction", "expansion", "epc", "industrial_park", "other"] as const;
-export const CLUSTERS = ["Bhiwadi", "Khushkhera", "Tapukara", "Neemrana"] as const;
+export const CLUSTERS = ["Bhiwadi", "Khushkhera", "Tapukara", "Neemrana", "Tijara", "Dharuhera", "Bawal", "Manesar", "Rewari", "Gurugram", "Alwar"] as const;

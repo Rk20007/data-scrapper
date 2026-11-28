@@ -22,7 +22,10 @@ def _make_engine(url: str):
         pool_size=5,
         max_overflow=10,
         pool_recycle=300,
-        connect_args={"prepare_threshold": None},
+        # TCP keepalives stop hosted poolers/NAT from dropping a connection that sits idle
+        # while a task crawls websites mid-transaction (seen with Neon during enrichment).
+        connect_args={"prepare_threshold": None, "keepalives": 1, "keepalives_idle": 30,
+                      "keepalives_interval": 10, "keepalives_count": 5},
     )
 
 

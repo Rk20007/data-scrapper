@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import require_user
 from app.api.serializers import email_out, outreach_out
+from app.config import settings
 from app.db import get_db
 from app.models import (
     PENDING_EMAIL_STATUSES,
@@ -71,7 +72,7 @@ def edit_email(email_id: int, body: EmailPatch, db: Session = Depends(get_db)):
     if body.subject is not None:
         m.subject = body.subject.strip()[:300]
     if body.body_text is not None:
-        if "unsubscribe" not in body.body_text.lower():
+        if settings.unsubscribe_footer and "unsubscribe" not in body.body_text.lower():
             raise HTTPException(400, "The unsubscribe footer must be kept in the body")
         m.body_text = body.body_text
     m.generated_by = "edited"

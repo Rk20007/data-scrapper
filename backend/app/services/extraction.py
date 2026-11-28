@@ -30,7 +30,9 @@ PROJECT_TERMS = [
 LOCATION_TERMS = [
     "bhiwadi", "khushkhera", "khuskhera", "khushkheda", "tapukara", "tapukda", "neemrana", "nimrana",
     "chopanki", "pathredi", "kahrani", "ghiloth", "sotanala", "shahjahanpur", "keshwana", "majrakath",
-    "tijara", "khairthal", "behror", "kotputli", "alwar",
+    "tijara", "khairthal", "behror", "kotputli", "alwar", "matsya industrial",
+    "dharuhera", "bawal", "rewari", "manesar", "gurugram", "gurgaon", "sohna",
+    "धारूहेड़ा", "बावल", "रेवाड़ी", "मानेसर", "गुरुग्राम",
     # Devanagari spellings used in RIICO / state notices
     "भिवाड़ी", "भिवाडी", "खुशखेड़ा", "खुशखेडा", "टपूकड़ा", "टपूकडा", "नीमराना", "घीलोठ", "चौपानकी", "तिजारा", "अलवर",
 ]
@@ -40,6 +42,15 @@ CLUSTER_ALIASES = {
     "Khushkhera": ["khushkhera", "khuskhera", "khushkheda", "karoli", "खुशखेड़ा", "खुशखेडा"],
     "Tapukara": ["tapukara", "tapukda", "टपूकड़ा", "टपूकडा"],
     "Neemrana": ["neemrana", "nimrana", "ghiloth", "majrakath", "shahjahanpur", "keshwana", "sotanala", "नीमराना", "घीलोठ"],
+    # Order matters: the first matching cluster wins, so specific towns come before their
+    # districts (Dharuhera/Bawal before Rewari, everything before Alwar).
+    "Tijara": ["tijara", "khairthal", "kishangarh bas", "तिजारा", "खैरथल"],
+    "Dharuhera": ["dharuhera", "धारूहेड़ा", "धारूहेडा"],
+    "Bawal": ["bawal", "बावल"],
+    "Manesar": ["manesar", "मानेसर"],
+    "Rewari": ["rewari", "रेवाड़ी", "रेवाडी"],
+    "Gurugram": ["gurugram", "gurgaon", "sohna", "गुरुग्राम", "गुड़गांव"],
+    "Alwar": ["alwar", "matsya industrial", "behror", "kotputli", "अलवर", "बहरोड़"],
 }
 
 _COMPANY_SUFFIXES = re.compile(
@@ -107,6 +118,7 @@ def extract_page(html: str, base_url: str) -> PageExtract:
 
 
 def clean_text(text: str) -> str:
+    text = text.replace("\x00", "")  # PostgreSQL text columns reject NUL bytes (seen in some PDFs)
     lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines()]
     out, prev = [], None
     for ln in lines:

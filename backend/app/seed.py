@@ -12,6 +12,7 @@ NEWS_QUERIES = [
     '"{c}" warehouse OR "logistics park" OR PEB',
     '"{c}" expansion OR investment crore',
     '"{c}" RIICO land allotment OR "industrial area"',
+    '"{c}" Japanese OR Korean OR Chinese OR Taiwanese OR German OR FDI OR "foreign company" plant',
 ]
 SEARCH_QUERIES = [
     '"{c}" new plant construction',

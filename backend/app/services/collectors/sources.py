@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 DEFAULT_LISTING_KEYWORDS = [
     "tender", "nit", "notice", "allot", "allotment", "auction", "plot", "industrial area", "construction",
     "development", "civil", "road", "building", "bhiwadi", "neemrana", "tapukara", "khushkhera", "expansion",
+    "tijara", "alwar", "dharuhera", "bawal", "rewari", "manesar",
 ]
 _DATE_RE = re.compile(r"\b(\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3})[-/.]\d{2,4}(?:\s+\d{1,2}:\d{2}\s*(?:AM|PM)?)?)", re.I)
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { AddCompanyForm, ImportCsvForm } from "@/components/Forms";
+import { AddCompanyForm, ImportCsvForm, ImportLinkForm } from "@/components/Forms";
 import { Empty, GradeBadge } from "@/components/ui";
 import { api, qs } from "@/lib/api";
 import { ago, CLUSTERS, GRADES, label } from "@/lib/format";
@@ -30,6 +30,7 @@ export default async function CompaniesPage({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="card stack" style={{ marginBottom: 16, gap: 8 }}>
+        <ImportLinkForm />
         <AddCompanyForm />
         <ImportCsvForm />
       </div>

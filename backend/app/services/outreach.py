@@ -11,10 +11,12 @@ Safety model
 
 import html
 import logging
+import re
 import smtplib
 from datetime import datetime, time, timedelta, timezone
 from email.message import EmailMessage as MimeMessage
 from email.utils import formataddr, formatdate, make_msgid
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -72,6 +74,36 @@ def _project_facts(project: Project) -> dict:
     }
 
 
+def _read_text_file(path: str) -> str:
+    if not path:
+        return ""
+    p = Path(path)
+    if not p.is_absolute():
+        p = Path(__file__).resolve().parents[2] / p  # relative to backend/
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        log.warning("Could not read %s", p)
+        return ""
+
+
+def _read_logo() -> bytes | None:
+    if not settings.email_logo_file:
+        return None
+    p = Path(settings.email_logo_file)
+    if not p.is_absolute():
+        p = Path(__file__).resolve().parents[2] / p
+    try:
+        return p.read_bytes()
+    except OSError:
+        log.warning("Could not read logo %s", p)
+        return None
+
+
+def sender_knowledge() -> str:
+    return _read_text_file(settings.sender_knowledge_file)
+
+
 def _sender_profile() -> dict:
     return {
         "name": settings.sender_name,
@@ -80,7 +112,51 @@ def _sender_profile() -> dict:
         "offering": settings.sender_offering,
         "verified_credentials": settings.sender_credentials,
         "website": settings.sender_website,
+        "company_knowledge": sender_knowledge()[:6000],
     }
+
+
+class _Blank(dict):
+    def __missing__(self, key):  # unknown placeholder → left visible so a typo is noticed in review
+        return "{" + key + "}"
+
+
+def _fallback_opening(project: Project) -> str:
+    company = project.company.name if project.company else "your company"
+    if project.project_type == "introduction":
+        return (project.key_facts[0].rstrip(".") + ".") if project.key_facts else f"We came across {company}."
+    fact = (project.key_facts[0] if project.key_facts else project.title).rstrip(".")
+    return f"I read about {company}'s plans: {fact}."
+
+
+def _template_first_email(project: Project, contact: Contact, template: str) -> tuple[str, str, str]:
+    """Fill the operator's fixed template; only the short opening is personalised (AI, facts-checked)."""
+    head, _, body_tpl = template.partition("\n")
+    subject_tpl = head.removeprefix("Subject:").strip()
+    opening, generated_by = None, "template"
+    ai = get_ai()
+    if ai.enabled:
+        facts, knowledge = _project_facts(project), sender_knowledge()
+        allowed = " ".join([str(v) for v in facts.values() if v] + [knowledge])
+        try:
+            text = ai.write_opening(facts=facts, knowledge=knowledge, contact=_contact_profile(contact))
+            if text and not unsupported_numbers(text, allowed):
+                opening, generated_by = text, "ai_template"
+            else:
+                log.warning("Rejected AI opening with unsupported numbers: %s", text)
+        except AIError as exc:
+            log.warning("AI opening failed: %s", exc)
+    values = _Blank(
+        company=project.company.name if project.company else "your company",
+        greeting=_greeting(contact),
+        opening=opening or _fallback_opening(project),
+        sender_name=settings.sender_name, sender_title=settings.sender_title,
+        sender_company=settings.sender_company, sender_phone=settings.sender_phone,
+        sender_email=settings.reply_to or settings.sender_email, sender_city=settings.sender_city,
+        sender_website=settings.sender_website,
+        profile_url=settings.sender_profile_url,
+    )
+    return subject_tpl.format_map(values), body_tpl.strip().format_map(values), generated_by
 
 
 def _contact_profile(contact: Contact) -> dict:
@@ -113,7 +189,7 @@ def template_email(project: Project, contact: Contact, step: int, original_subje
         body = (
             f"{_greeting(contact)}\n\n"
             f"I came across public information about {company}{possessive} project in {place}: {fact}\n\n"
-            f"{settings.sender_company} works on {settings.sender_offering} in the Bhiwadi–Neemrana belt. "
+            f"{settings.sender_company} works on {settings.sender_offering} in the Alwar–Bhiwadi–Dharuhera (NCR) belt. "
             f"If the construction packages for this project are still being planned, we would welcome the chance to "
             f"share relevant work and a budgetary approach.\n\n"
             f"Would a 15-minute call next week be useful?"
@@ -130,16 +206,29 @@ def template_email(project: Project, contact: Contact, step: int, original_subje
     return subject, body
 
 
+_SIGNOFF_RE = re.compile(
+    r"(\n\s*(best regards|kind regards|warm regards|regards|sincerely|thanks|thank you|best),?\s*)+\s*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_signoff(body: str) -> str:
+    """Drop a trailing sign-off the AI may add; the signature block adds its own "Regards,"."""
+    return _SIGNOFF_RE.sub("", body.rstrip()).rstrip()
+
+
 def _signature_and_footer(to_email: str) -> tuple[str, str]:
     sig_lines = [x for x in (settings.sender_name, settings.sender_title, settings.sender_company,
                              settings.sender_phone, settings.sender_website) if x]
+    if settings.sender_profile_url:
+        sig_lines.append(f"Company profile: {settings.sender_profile_url}")
     signature = "\n".join(["Regards,"] + sig_lines)
-    footer = (
-        f"\n\n--\n{settings.sender_company}"
-        + (f", {settings.sender_address}" if settings.sender_address else "")
-        + "\nYou are receiving this one-to-one business email because your company's project was publicly reported. "
-        f"To stop receiving emails from us, reply 'unsubscribe' or visit: {unsubscribe_url(to_email)}"
-    )
+    footer = f"\n\n--\n{settings.sender_company}" + (f", {settings.sender_address}" if settings.sender_address else "")
+    if settings.unsubscribe_footer:
+        footer += (
+            "\nYou are receiving this one-to-one business email because your company's project was publicly reported. "
+            f"To stop receiving emails from us, reply 'unsubscribe' or visit: {unsubscribe_url(to_email)}"
+        )
     return signature, footer
 
 
@@ -148,6 +237,20 @@ def compose(db: Session, outreach: Outreach, step: int) -> EmailMessage:
     first = next((m for m in outreach.messages if m.step == 0), None)
     original_subject = first.subject if first else None
     facts = _project_facts(project)
+
+    template = _read_text_file(settings.email_template_file) if step == 0 else ""
+    if template:
+        subject, body, generated_by = _template_first_email(project, contact, template)
+        _, footer = _signature_and_footer(contact.email)  # the template carries its own signature
+        msg = EmailMessage(
+            outreach=outreach, step=0, to_email=contact.email,
+            to_domain=registered_domain(contact.email) or contact.email.split("@")[-1],
+            subject=subject[:300], body_text=f"{body}{footer}", status=EmailStatus.DRAFT,
+            generated_by=generated_by, facts_used=project.key_facts,
+        )
+        db.add(msg)
+        db.flush()
+        return msg
 
     subject = body = None
     generated_by = "template"
@@ -175,6 +278,7 @@ def compose(db: Session, outreach: Outreach, step: int) -> EmailMessage:
             break
     if not body:
         subject, body = template_email(project, contact, step, original_subject)
+    body = _strip_signoff(body)
     if step > 0 and original_subject and not subject.lower().startswith("re:"):
         subject = f"Re: {original_subject}"
 
@@ -207,11 +311,15 @@ def _auto_approve(msg: EmailMessage, project: Project, rt: RuntimeSettings) -> N
 # ---------------------------------------------------------------- planning
 
 
-def plan_outreach(db: Session, project: Project, rt: RuntimeSettings | None = None) -> Outreach | None:
+def plan_outreach(db: Session, project: Project, rt: RuntimeSettings | None = None,
+                  *, ignore_grade: bool = False) -> Outreach | None:
+    """ignore_grade: for leads an operator added on purpose (link import); every safety check still applies."""
     rt = rt or get_runtime(db)
     if project.kind != OpportunityKind.PRIVATE_PROJECT or not (project.is_current and project.is_relevant):
         return None
-    if _rank(project.grade) < _rank(rt.outreach_min_grade) or project.lead_status in CLOSED_LEAD_STATUSES:
+    if project.lead_status in CLOSED_LEAD_STATUSES:
+        return None
+    if not ignore_grade and _rank(project.grade) < _rank(rt.outreach_min_grade):
         return None
     company: Company | None = project.company
     if not company:
@@ -313,7 +421,7 @@ def _sent_status(rt: RuntimeSettings) -> str:
 def build_mime(msg: EmailMessage) -> MimeMessage:
     m = MimeMessage()
     from_addr = settings.sender_email or settings.smtp_user
-    m["From"] = formataddr((settings.sender_name or settings.sender_company, from_addr))
+    m["From"] = formataddr((settings.from_display_name or settings.sender_name or settings.sender_company, from_addr))
     m["To"] = msg.to_email
     m["Subject"] = msg.subject
     m["Date"] = formatdate(localtime=False)
@@ -323,13 +431,27 @@ def build_mime(msg: EmailMessage) -> MimeMessage:
     if msg.in_reply_to:
         m["In-Reply-To"] = msg.in_reply_to
         m["References"] = msg.in_reply_to
-    unsub = [f"<{unsubscribe_url(msg.to_email)}>"]
+    # Header is invisible in the body; without the web footer keep only the mailto variant so
+    # mail clients never point at an unsubscribe page that may not be deployed.
+    unsub = [f"<{unsubscribe_url(msg.to_email)}>"] if settings.unsubscribe_footer else []
     mailto = settings.unsubscribe_mailto or settings.reply_to or from_addr
     if mailto:
         unsub.insert(0, f"<mailto:{mailto}?subject=unsubscribe>")
-    m["List-Unsubscribe"] = ", ".join(unsub)
-    m["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    if unsub:
+        m["List-Unsubscribe"] = ", ".join(unsub)
+    if settings.unsubscribe_footer:
+        m["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     m.set_content(msg.body_text)
+    if settings.email_html:
+        from app.services.email_html import render_html
+
+        logo = _read_logo()
+        cid = make_msgid(domain=(from_addr or "localhost").split("@")[-1]) if logo else None
+        m.add_alternative(render_html(msg.body_text, f"cid:{cid[1:-1]}" if cid else None), subtype="html")
+        if logo:
+            m.get_payload()[1].add_related(logo, "image", "png", cid=cid, filename="logo.png",
+                                           disposition="inline")
+        return m
     html_body = html.escape(msg.body_text).replace("\n", "<br>\n")
     url = unsubscribe_url(msg.to_email)
     html_body = html_body.replace(html.escape(url), f'<a href="{html.escape(url)}">{html.escape(url)}</a>')

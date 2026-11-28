@@ -11,6 +11,13 @@ os.environ["SENDER_EMAIL"] = "sales@contractor.example.in"
 os.environ["SENDER_COMPANY"] = "Acme Infra"
 os.environ["SENDER_ADDRESS"] = "Plot 1, Bhiwadi, Rajasthan"
 os.environ["SMTP_HOST"] = "smtp.test.local"
+# Pin email-format options so a developer's local .env cannot change test expectations
+os.environ["UNSUBSCRIBE_FOOTER"] = "true"
+os.environ["SENDER_PROFILE_URL"] = ""
+os.environ["FROM_DISPLAY_NAME"] = ""
+os.environ["EMAIL_TEMPLATE_FILE"] = ""
+os.environ["SENDER_KNOWLEDGE_FILE"] = ""
+os.environ["EMAIL_LOGO_FILE"] = ""
 os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"  # unreachable on purpose: code must degrade gracefully
 
 import pytest  # noqa: E402

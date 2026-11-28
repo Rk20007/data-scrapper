@@ -1,7 +1,7 @@
 import csv
 import io
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -85,6 +85,31 @@ async def import_companies(file: UploadFile = File(...), db: Session = Depends(g
         n += 1
     db.commit()
     return {"imported": n}
+
+
+class ImportLinkIn(BaseModel):
+    url: str
+    enrich: bool = True  # also read each found company's website for more contacts
+    draft: bool = True  # draft an introduction email (still waits for approval)
+
+
+@router.post("/companies/import-url")
+def import_from_link(body: ImportLinkIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Read a pasted link (directory, member/exhibitor list, PDF, article or company site) and add the companies
+    and contacts printed on it. Website enrichment and drafts continue in the background."""
+    from app.services.link_import import ImportError_, enrich_and_draft, import_link
+
+    url = body.url.strip()
+    if not url.startswith(("http://", "https://")):
+        url = "https://" + url
+    try:
+        result = import_link(db, url)
+    except ImportError_ as exc:
+        raise HTTPException(400, str(exc)) from exc
+    db.commit()
+    if body.enrich or body.draft:
+        background.add_task(enrich_and_draft, [r["project_id"] for r in result["companies"]], body.enrich, body.draft)
+    return {**result, "follow_up": {"enrich": body.enrich, "draft": body.draft}}
 
 
 @router.get("/companies/{company_id}")

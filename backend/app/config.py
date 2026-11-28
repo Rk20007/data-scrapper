@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     dashboard_url: str = "http://localhost:3000"  # used in notifications
 
     # Geography
-    target_clusters: list[str] = ["Bhiwadi", "Khushkhera", "Tapukara", "Neemrana"]
+    target_clusters: list[str] = ["Bhiwadi", "Khushkhera", "Tapukara", "Neemrana", "Tijara", "Dharuhera",
+                                  "Bawal", "Manesar", "Rewari", "Gurugram", "Alwar"]
 
     # OpenAI
     openai_api_key: str = ""
@@ -64,8 +65,29 @@ class Settings(BaseSettings):
     sender_address: str = ""  # physical postal address shown in footer
     sender_offering: str = "PEB structures, industrial civil construction, factory and warehouse buildings, turnkey EPC"
     sender_credentials: str = ""  # optional verified claims, e.g. "Delivered 40+ industrial sheds in Bhiwadi since 2012"
+    sender_profile_url: str = ""  # company profile (e.g. PDF brochure) linked in the signature
+    # Markdown file of verified facts about the sender (capabilities, executed projects); given to the AI
+    sender_knowledge_file: str = ""
+    # Fixed first-email template ("Subject: …" line, blank line, body). Placeholders: {company} {greeting}
+    # {opening} {sender_name} {sender_title} {sender_company} {sender_phone} {sender_email} {sender_city}
+    # {profile_url} {sender_website}. When set, the template replaces the AI-written first email; follow-ups stay AI-written.
+    email_template_file: str = ""
+    sender_city: str = ""
+    # HTML version of every email (sent alongside the plain text). Built from the plain text at send time, so
+    # dashboard edits are reflected. Colours default to Inaya's site palette; a logo is optional (keep it < 50 KB).
+    email_html: bool = True
+    email_brand_color: str = "#1f2b7b"
+    email_accent_color: str = "#ff5f13"
+    email_logo_url: str = ""
+    # Local logo embedded inline (cid:) — shown without the recipient having to "display images". Wins over the URL.
+    email_logo_file: str = ""
+    email_header_bg: str = ""  # header band colour; defaults to the brand colour
+    email_tagline: str = ""
+    from_display_name: str = ""  # name shown in the recipient's inbox; defaults to sender_name/company
     reply_to: str = ""
     unsubscribe_mailto: str = ""
+    # Visible "to stop receiving emails…" footer line with the web unsubscribe link
+    unsubscribe_footer: bool = True
 
     # SMTP
     smtp_host: str = ""

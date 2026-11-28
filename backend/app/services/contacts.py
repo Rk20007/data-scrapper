@@ -37,9 +37,12 @@ MAILBOX_ROLES = {
     RoleCategory.PLANT_HEAD: ("plant", "works", "factory"),
 }
 # Mailboxes that are the wrong audience for a contractor's pitch.
+# Short words need a word boundary ("pr" must not catch "procurement"); longer ones match as a
+# prefix so variants like "careersnoida", "serviceref", "customer_relations" are caught too.
 EXCLUDED_MAILBOXES = re.compile(
-    r"^(hr|careers?|jobs|recruit\w*|resume|cv|sales|export|marketing|support|service|customercare|care|"
-    r"grievance|complaints?|investor\w*|ir|cs|secretarial|noreply|no-reply|donotreply|webmaster|privacy|legal)\b",
+    r"^(?:(?:hr|cv|ir|cs|pr)\b|careers?|care|jobs|recruit|resume|sales|export|marketing|support|service|"
+    r"customer|grievance|complaint|investor|secretarial|noreply|no-reply|donotreply|webmaster|privacy|legal|"
+    r"chat|feedback|media|press|communication|corporate\.?communication|nri|(?:retail|office|easy)?leas)",
     re.I,
 )
 

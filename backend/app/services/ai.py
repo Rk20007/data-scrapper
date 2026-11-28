@@ -88,6 +88,26 @@ class ExtractedPeople(BaseModel):
     people: list[ExtractedPerson]
 
 
+class ListedCompany(BaseModel):
+    name: str
+    website: str | None
+    industry: str | None
+    location: str | None
+    description: str | None
+    contact_name: str | None
+    contact_title: str | None
+    emails: list[str]
+    phones: list[str]
+
+
+class ListedCompanies(BaseModel):
+    companies: list[ListedCompany]
+
+
+class Opening(BaseModel):
+    text: str
+
+
 class GeneratedEmail(BaseModel):
     subject: str
     body: str
@@ -142,6 +162,16 @@ PEOPLE_SYSTEM = """Extract people named on this company web page together with t
 Include only people whose title is shown. Include an email/phone only if it is printed next to that person. \
 Never infer or construct email addresses."""
 
+LISTING_SYSTEM = """Extract the companies listed or described on this page (a directory, member list, \
+exhibitor list, allotment list, article or a company's own website) together with their contact details. Rules:
+- Only companies actually named on the page. Skip the page publisher itself unless the page is that company's own site.
+- emails, phones, website: copy only what is printed on the page for THAT company. Never infer, guess or construct \
+an email address or website.
+- contact_name / contact_title: only a person printed next to that company, with the designation as printed.
+- location: town / industrial area as printed (e.g. "RIICO Industrial Area, Bhiwadi").
+- description: one short factual line from the page about what the company does or why it is listed.
+- Use null or [] when something is not on the page."""
+
 EMAIL_SYSTEM = """You write short, professional, personalised B2B cold emails for an Indian industrial \
 construction company. Hard rules:
 - Use ONLY the facts in PROJECT_FACTS and SENDER. Never invent numbers, dates, names, clients, certifications, \
@@ -151,7 +181,19 @@ or claims. Do not exaggerate. If a fact is not provided, do not mention it.
 - One clear, low-friction call to action (a short call or site visit discussion).
 - Greeting: use the contact's name if given, otherwise address the role/team.
 - Do NOT include a signature or unsubscribe text; it is appended automatically.
-- Subject: specific, under 70 characters, no clickbait, no ALL CAPS."""
+- Subject: specific, under 70 characters, no clickbait, no ALL CAPS.
+- If PROJECT_FACTS.project_type is "introduction", no specific construction project is known: write a brief \
+general introduction that mentions where the company was found (verified_facts), offer the sender's services for \
+any upcoming construction, expansion or maintenance work, and do NOT claim or imply that they have a project."""
+
+OPENING_SYSTEM = """Write the personalised opening (1-2 sentences, max 55 words) of a B2B email from an Indian \
+civil contractor to a company. It goes right after the greeting and before a fixed company introduction. Rules:
+- Use ONLY PROJECT_FACTS and SENDER_KNOWLEDGE. Never invent numbers, names, clients or claims.
+- If project_type is "introduction": say where the company was found (from verified_facts); do not imply a project.
+- Otherwise: mention what you read about the recipient's project (naturally, e.g. "I read that…").
+- You may add ONE short clause linking a directly relevant executed work from SENDER_KNOWLEDGE (e.g. a warehouse \
+for a warehouse/factory project, a pipeline for a pipeline project). Skip it if nothing is clearly relevant.
+- No greeting, no sign-off, no company boilerplate (that follows), no markdown, plain sentences."""
 
 FOLLOWUP_SYSTEM = EMAIL_SYSTEM + """
 This is follow-up #{step}. Keep it to 40-80 words, polite, reference the earlier email briefly, add no new claims. \
@@ -240,6 +282,26 @@ class AIService:
             if p.email and p.email.lower() not in low:
                 p.email = None
         return people
+
+    def extract_listed_companies(self, page_title: str, url: str, text: str) -> list[ListedCompany]:
+        user = f"URL: {url}\nTITLE: {page_title}\n\nPAGE TEXT:\n{truncate(text, settings.openai_max_input_chars)}"
+        companies = self._parse(LISTING_SYSTEM, user, ListedCompanies).companies
+        low = text.lower()
+        for c in companies:  # enforce: contact details must be printed verbatim on the page
+            c.emails = [e.strip() for e in c.emails if e and e.strip().lower() in low]
+            digits = re.sub(r"\D", "", text)
+            c.phones = [p.strip() for p in c.phones
+                        if len(re.sub(r"\D", "", p or "")) >= 6 and re.sub(r"\D", "", p)[-8:] in digits]
+            if c.website:
+                host = re.sub(r"^https?://(www\.)?", "", c.website.strip().lower()).split("/")[0]
+                if not host or host not in low:
+                    c.website = None
+        return companies
+
+    def write_opening(self, *, facts: dict, knowledge: str, contact: dict) -> str:
+        user = (f"PROJECT_FACTS:\n{_fmt(facts)}\n\nCONTACT:\n{_fmt(contact)}\n\n"
+                f"SENDER_KNOWLEDGE:\n{truncate(knowledge, 6000)}")
+        return self._parse(OPENING_SYSTEM, user, Opening, temperature=0.3).text.strip()
 
     def write_email(self, *, facts: dict, sender: dict, contact: dict, followup_step: int = 0,
                     original_subject: str | None = None) -> GeneratedEmail:
