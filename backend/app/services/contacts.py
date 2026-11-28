@@ -42,7 +42,8 @@ MAILBOX_ROLES = {
 EXCLUDED_MAILBOXES = re.compile(
     r"^(?:(?:hr|cv|ir|cs|pr)\b|careers?|care|jobs|recruit|resume|sales|export|marketing|support|service|"
     r"customer|grievance|complaint|investor|secretarial|noreply|no-reply|donotreply|webmaster|privacy|legal|"
-    r"chat|feedback|media|press|communication|corporate\.?communication|nri|(?:retail|office|easy)?leas)",
+    r"chat|feedback|media|press|communication|corporate\.?communication|nri|(?:retail|office|easy)?leas|"
+    r"international)",
     re.I,
 )
 
@@ -211,6 +212,11 @@ def enrich_company_contacts(db: Session, fetcher: Fetcher, company: Company) -> 
                 profile = src if "linkedin.com/in/" in src else None
                 if add_named_contact(db, company, p.name, p.title, None, src, profile_url=profile):
                     touched += 1
+
+    # Verified emails from Hunter.io, only for high-value companies still lacking a decision-maker email.
+    from app.services.hunter import enrich_with_hunter
+
+    touched += enrich_with_hunter(db, fetcher, company)
 
     company.last_enriched_at = utcnow()
     db.flush()

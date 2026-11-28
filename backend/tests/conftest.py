@@ -18,6 +18,7 @@ os.environ["FROM_DISPLAY_NAME"] = ""
 os.environ["EMAIL_TEMPLATE_FILE"] = ""
 os.environ["SENDER_KNOWLEDGE_FILE"] = ""
 os.environ["EMAIL_LOGO_FILE"] = ""
+os.environ["HUNTER_API_KEY"] = ""
 os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"  # unreachable on purpose: code must degrade gracefully
 
 import pytest  # noqa: E402

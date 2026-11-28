@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     # {profile_url} {sender_website}. When set, the template replaces the AI-written first email; follow-ups stay AI-written.
     email_template_file: str = ""
     sender_city: str = ""
+
+    # Hunter.io (verified B2B emails). Credits are limited, see app/services/hunter.py for the guards.
+    hunter_api_key: str = ""
+    hunter_min_grade: str = "HIGH"  # only companies with a current lead at/above this grade
+    hunter_min_remaining: int = 5  # keep this many credits in reserve
+    hunter_finder_per_company: int = 2  # name → email lookups per company
+    hunter_min_score: int = 70  # minimum Hunter confidence for an email-finder result
     # HTML version of every email (sent alongside the plain text). Built from the plain text at send time, so
     # dashboard edits are reflected. Colours default to Inaya's site palette; a logo is optional (keep it < 50 KB).
     email_html: bool = True
