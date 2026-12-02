@@ -98,10 +98,22 @@ class ListedCompany(BaseModel):
     contact_title: str | None
     emails: list[str]
     phones: list[str]
+    is_industrial: bool
 
 
 class ListedCompanies(BaseModel):
     companies: list[ListedCompany]
+
+
+class RankedCompany(BaseModel):
+    name: str
+    tier: Literal["large", "mid", "small"]
+    likely_domain: str | None
+    reason: str
+
+
+class RankedCompanies(BaseModel):
+    companies: list[RankedCompany]
 
 
 class Opening(BaseModel):
@@ -170,6 +182,10 @@ an email address or website.
 - contact_name / contact_title: only a person printed next to that company, with the designation as printed.
 - location: town / industrial area as printed (e.g. "RIICO Industrial Area, Bhiwadi").
 - description: one short factual line from the page about what the company does or why it is listed.
+- is_industrial: true for a factory, plant, manufacturer, processing unit, warehouse/logistics operator or industrial \
+developer (a business that owns or runs industrial premises); false for shops, stores, dealers, showrooms, clinics, \
+hospitals, labs, schools, hotels, restaurants, consultants, CAs, agencies, repair/service centres, individuals, \
+residences and government offices. A page that is one company's own website: true if it is industrial.
 - Use null or [] when something is not on the page."""
 
 EMAIL_SYSTEM = """You write short, professional, personalised B2B cold emails for an Indian industrial \
@@ -185,6 +201,17 @@ or claims. Do not exaggerate. If a fact is not provided, do not mention it.
 - If PROJECT_FACTS.project_type is "introduction", no specific construction project is known: write a brief \
 general introduction that mentions where the company was found (verified_facts), offer the sender's services for \
 any upcoming construction, expansion or maintenance work, and do NOT claim or imply that they have a project."""
+
+RANK_SYSTEM = """You rank Indian industrial companies (from a Bhiwadi/Neemrana/Alwar industrial directory) by how \
+established they are, using only your general knowledge plus the name/type given. For each input line return:
+- tier "large": MNC, listed company, well-known national brand or large business group unit (e.g. Hero MotoCorp, \
+Saint-Gobain, KEI Industries, Jaquar, Kajaria, Havells, Bosch, Daikin, L&T, Tata Steel).
+- tier "mid": an established manufacturing/industrial company you have reasonable knowledge of, or a Pvt Ltd/Ltd \
+manufacturer that clearly runs a factory (not a trader).
+- tier "small": proprietorships, traders, shops, workshops, crushers, individuals, generic or unknown names.
+- likely_domain: the company's official website domain ONLY if you are confident it is correct (e.g. "kei-ind.com"); \
+otherwise null. Never guess.
+Return one entry per input line, with the name exactly as given. Be strict: when unsure, choose the lower tier."""
 
 OPENING_SYSTEM = """Write the personalised opening (1-2 sentences, max 55 words) of a B2B email from an Indian \
 civil contractor to a company. It goes right after the greeting and before a fixed company introduction. Rules:
@@ -297,6 +324,9 @@ class AIService:
                 if not host or host not in low:
                     c.website = None
         return companies
+
+    def rank_companies(self, lines: list[str]) -> list[RankedCompany]:
+        return self._parse(RANK_SYSTEM, "\n".join(lines), RankedCompanies).companies
 
     def write_opening(self, *, facts: dict, knowledge: str, contact: dict) -> str:
         user = (f"PROJECT_FACTS:\n{_fmt(facts)}\n\nCONTACT:\n{_fmt(contact)}\n\n"

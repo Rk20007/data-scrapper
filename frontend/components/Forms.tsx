@@ -154,6 +154,68 @@ export function ImportLinkForm() {
   );
 }
 
+type ImportJob = {
+  id: string; file: string; status: "reading" | "saving" | "enriching" | "done" | "failed"; progress: string;
+  companies: number; skipped_non_industrial: number; with_email: number; drafts: number;
+  leads?: number; enriched?: number; error: string | null;
+};
+
+export function ImportFileForm() {
+  const router = useRouter();
+  const [job, setJob] = useState<ImportJob | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function poll(id: string) {
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 4000));
+      try {
+        const j = await callApi<ImportJob>(`/companies/import-jobs/${id}`, "GET");
+        setJob(j);
+        if (j.status === "done" || j.status === "failed") { router.refresh(); return; }
+      } catch (e) { setErr((e as Error).message); return; }
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <form
+        className="filters"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const params = new URLSearchParams({
+            enrich: String(fd.get("enrich") === "on"), draft: String(fd.get("draft") === "on"),
+          });
+          const upload = new FormData();
+          upload.append("file", fd.get("file") as File);
+          setErr(null); setJob(null); setBusy(true);
+          try {
+            const r = await callApi<{ job_id: string }>(`/companies/import-file?${params}`, "POST", upload);
+            await poll(r.job_id);
+          } catch (e2) { setErr((e2 as Error).message); } finally { setBusy(false); }
+        }}
+      >
+        <label className="field" style={{ flex: 1, minWidth: 280 }}>Import directory file (PDF / TXT / CSV)
+          <input type="file" name="file" accept=".pdf,.txt,.csv" required />
+        </label>
+        <label className="small"><input type="checkbox" name="enrich" defaultChecked /> Read company websites</label>
+        <label className="small"><input type="checkbox" name="draft" defaultChecked /> Draft intro emails</label>
+        <button className="btn primary" disabled={busy}>{busy ? "Working…" : "Upload & import"}</button>
+        {err && <span className="error">{err}</span>}
+      </form>
+      {job && (
+        <p className="small muted">
+          {job.file}: <b>{job.status}</b> ({job.progress}) · {job.companies} industrial companies ·{" "}
+          {job.skipped_non_industrial} shops/clinics/etc. skipped · {job.with_email} with email in file
+          {job.status === "done" && ` · ${job.leads ?? 0} leads · ${job.drafts} drafts waiting for approval`}
+          {job.error && <span className="error"> · {job.error}</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function AddContactForm({ companyId }: { companyId: number }) {
   const s = useSubmit();
   return (

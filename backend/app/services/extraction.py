@@ -38,7 +38,7 @@ LOCATION_TERMS = [
 ]
 
 CLUSTER_ALIASES = {
-    "Bhiwadi": ["bhiwadi", "chopanki", "kahrani", "pathredi", "sare khurd", "भिवाड़ी", "भिवाडी", "चौपानकी"],
+    "Bhiwadi": ["bhiwadi", "chopanki", "kahrani", "kaharani", "salarpur", "pathredi", "sare khurd", "भिवाड़ी", "भिवाडी", "चौपानकी"],
     "Khushkhera": ["khushkhera", "khuskhera", "khushkheda", "karoli", "खुशखेड़ा", "खुशखेडा"],
     "Tapukara": ["tapukara", "tapukda", "टपूकड़ा", "टपूकडा"],
     "Neemrana": ["neemrana", "nimrana", "ghiloth", "majrakath", "shahjahanpur", "keshwana", "sotanala", "नीमराना", "घीलोठ"],

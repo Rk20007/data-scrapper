@@ -42,7 +42,7 @@ from app.models import (
 from app.services.ai import AIError, get_ai, unsupported_numbers
 from app.services.contacts import pick_best_contact
 from app.services.extraction import registered_domain
-from app.services.notifications import _smtp_send
+from app.services.notifications import _smtp_send, save_sent_copy
 from app.services.runtime_settings import RuntimeSettings, get_runtime
 from app.services.suppression import is_suppressed, stop_outreach, unsubscribe_url
 
@@ -322,7 +322,7 @@ def plan_outreach(db: Session, project: Project, rt: RuntimeSettings | None = No
     if not ignore_grade and _rank(project.grade) < _rank(rt.outreach_min_grade):
         return None
     company: Company | None = project.company
-    if not company:
+    if not company or company.is_quality is False:  # small/normal units are never contacted
         return None
 
     busy = db.scalar(
@@ -573,6 +573,8 @@ def process_send_queue(db: Session, now: datetime | None = None, transport=None)
 
         _mark_sent(db, msg, status, now, rt)
         db.commit()
+        if transport is None and rt.email_send_mode != "dry_run":
+            save_sent_copy(mime)  # after the commit: a failed copy must never cause a resend
         return {"sent": 1, "email_id": msg.id, "status": status}
     return {"sent": 0, "reason": "nothing to send"}
 

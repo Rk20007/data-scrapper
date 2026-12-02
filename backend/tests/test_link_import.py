@@ -40,10 +40,13 @@ class FakeAI:
             ListedCompany(name="Acme Forgings Pvt Ltd", website="www.acmeforge.in", industry="Forging",
                           location="RIICO Industrial Area, Bhiwadi", description="Forged auto parts",
                           contact_name="Rakesh Sharma", contact_title="GM Projects",
-                          emails=["projects@acmeforge.in"], phones=["+91 98290 11111"]),
+                          emails=["projects@acmeforge.in"], phones=["+91 98290 11111"], is_industrial=True),
             ListedCompany(name="Beta Plastics", website=None, industry="Plastics", location="Chopanki",
                           description="Injection moulding", contact_name=None, contact_title=None,
-                          emails=["careers@betaplastics.in"], phones=[]),
+                          emails=["careers@betaplastics.in"], phones=[], is_industrial=True),
+            ListedCompany(name="City Dental Clinic", website=None, industry=None, location="Bhiwadi",
+                          description="Dentist", contact_name=None, contact_title=None,
+                          emails=["clinic@dental.example"], phones=[], is_industrial=False),
         ]
 
     def write_email(self, *, facts, sender, contact, followup_step=0, original_subject=None):
@@ -78,6 +81,7 @@ def test_import_link_creates_companies_contacts_and_approval_draft(db, setup):
     assert r.status_code == 200, r.text
     body = r.json()
     assert [c["name"] for c in body["companies"]] == ["Acme Forgings Pvt Ltd", "Beta Plastics"]
+    assert body["skipped_non_industrial"] == 1  # the clinic is not a prospect
     assert body["companies"][0]["cluster"] == "Bhiwadi"
 
     db.expire_all()
@@ -87,6 +91,9 @@ def test_import_link_creates_companies_contacts_and_approval_draft(db, setup):
     assert contact.name == "Rakesh Sharma" and contact.email_source_url == "https://bma.example.org/members"
     intro = db.scalar(select(Project).where(Project.company_id == acme.id))
     assert intro.project_type == "introduction" and intro.evidence[0].url == "https://bma.example.org/members"
+
+    beta = db.scalar(select(Company).where(Company.name == "Beta Plastics"))
+    assert db.scalar(select(Project).where(Project.company_id == beta.id)) is None  # no usable email → no lead
 
     # Background task ran: Acme gets a draft awaiting approval; Beta only has a careers@ mailbox → no draft.
     msgs = db.scalars(select(EmailMessage)).all()
@@ -105,9 +112,30 @@ def test_extraction_drops_details_not_printed_on_page(monkeypatch):
     invented = ListedCompanies(companies=[ListedCompany(
         name="Acme", website="www.acme-invented.com", industry=None, location=None, description=None,
         contact_name=None, contact_title=None, emails=["real@acme.in", "guess@acme.in"],
-        phones=["+91 98290 11111", "+91 90000 22222"])])
+        phones=["+91 98290 11111", "+91 90000 22222"], is_industrial=True)])
     monkeypatch.setattr(svc, "_parse", lambda *a, **k: invented)
     [c] = svc.extract_listed_companies("t", "u", "Acme real@acme.in phone 98290 11111")
     assert c.emails == ["real@acme.in"]
     assert c.phones == ["+91 98290 11111"]
     assert c.website is None
+
+
+def test_file_job_imports_uploaded_text(db, setup, monkeypatch):
+    update_runtime(db, {"email_send_mode": "approval"})
+    db.commit()
+    started = []
+    monkeypatch.setattr(link_import.threading, "Thread",
+                        lambda target, args, daemon: type("T", (), {"start": lambda self: started.append((target, args))})())
+    job_id = link_import.start_file_job("members.txt", PAGE.encode(), enrich=False, draft=True)
+    target, args = started[0]
+    target(*args)  # run the background job inline
+    job = link_import.JOBS[job_id]
+    assert job["status"] == "done", job
+    assert job["companies"] == 2 and job["skipped_non_industrial"] == 1 and job["drafts"] == 1
+    db.expire_all()
+    assert [m.to_email for m in db.scalars(select(EmailMessage))] == ["projects@acmeforge.in"]
+
+
+def test_file_upload_rejects_unsupported_type(db, setup):
+    with pytest.raises(link_import.ImportError_):
+        link_import.read_upload("photo.png", b"PNG image bytes, not a document")

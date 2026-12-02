@@ -31,6 +31,8 @@ celery_app.conf.update(
         "assess-companies": {"task": "app.workers.tasks.assess_pending_companies", "schedule": crontab(minute=20)},
         "enrich-contacts": {"task": "app.workers.tasks.dispatch_contact_enrichment", "schedule": crontab(minute=40)},
         "plan-outreach": {"task": "app.workers.tasks.plan_outreach", "schedule": 900.0},
+        "daily-good-companies": {"task": "app.workers.tasks.daily_good_companies",
+                                 "schedule": crontab(hour=8, minute=0)},  # before the send window opens
         "schedule-followups": {"task": "app.workers.tasks.schedule_followups", "schedule": 1800.0},
         "send-queue": {"task": "app.workers.tasks.send_queue_tick", "schedule": 60.0},
         "poll-inbox": {"task": "app.workers.tasks.poll_inbox", "schedule": 300.0},

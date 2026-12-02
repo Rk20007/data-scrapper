@@ -108,8 +108,32 @@ def import_from_link(body: ImportLinkIn, background: BackgroundTasks, db: Sessio
         raise HTTPException(400, str(exc)) from exc
     db.commit()
     if body.enrich or body.draft:
-        background.add_task(enrich_and_draft, [r["project_id"] for r in result["companies"]], body.enrich, body.draft)
+        background.add_task(enrich_and_draft, result["companies"], body.enrich, body.draft, result["url"],
+                            result["title"])
     return {**result, "follow_up": {"enrich": body.enrich, "draft": body.draft}}
+
+
+@router.post("/companies/import-file")
+async def import_from_file(file: UploadFile = File(...), enrich: bool = True, draft: bool = True):
+    """Upload a directory / member list (PDF, TXT, CSV). Runs as a background job; poll /companies/import-jobs/{id}."""
+    from app.services.link_import import ImportError_, start_file_job
+
+    data = await file.read()
+    try:
+        job_id = start_file_job(file.filename or "upload", data, enrich, draft)
+    except ImportError_ as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return {"job_id": job_id}
+
+
+@router.get("/companies/import-jobs/{job_id}")
+def import_job_status(job_id: str):
+    from app.services.link_import import JOBS
+
+    job = JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, "Import job not found (jobs are kept until the API restarts)")
+    return job
 
 
 @router.get("/companies/{company_id}")

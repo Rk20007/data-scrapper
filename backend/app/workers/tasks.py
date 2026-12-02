@@ -17,7 +17,7 @@ from app.models import (
     Source,
     utcnow,
 )
-from app.services import inbox, outreach, pipeline
+from app.services import inbox, outreach, pipeline, quality
 from app.services.contacts import enrich_company_contacts
 from app.services.entities import rescore_all, rescore_project
 from app.services.http import get_fetcher
@@ -191,6 +191,13 @@ def plan_outreach() -> int:
             return 0
         with session_scope() as db:
             return outreach.plan_outreach_batch(db)
+
+
+@celery_app.task
+def daily_good_companies() -> dict:
+    """Rank new directory companies and draft intros for good ones never contacted (approval mode still applies)."""
+    with single_flight("daily_good_companies", timeout=7200) as ok:
+        return quality.daily_run() if ok else {}
 
 
 @celery_app.task
